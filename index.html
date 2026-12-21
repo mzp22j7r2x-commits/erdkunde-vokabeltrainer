@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="de"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Erdkunde Projekt</title>
+<meta name="claude:search" content="Einfacher Vokabeltrainer für Schüler im dunklen Design. Eigene Wörter in eine Liste eintragen und lernen, indem man sie schreibt, auf später schiebt oder sich die Lösung zeigen lässt. Mit Fortschrittsbalken und Serien-Rekord.">
+<style>
+:root{color-scheme:dark;--bg:#0e1712;--fl:#18261e;--li:#3f5c4a;--bl:#15803d;--tx:#fff}
+body{margin:0;background:var(--bg);color:var(--tx);font:18px/1.5 system-ui,sans-serif}
+main{max-width:640px;margin:auto;padding:24px;text-align:center}
+h1{border-bottom:4px solid var(--bl);padding-bottom:8px}input,button{font:inherit;color:var(--tx);background:var(--fl);border:2px solid var(--li);border-radius:0;padding:12px 16px;box-sizing:border-box}
+input{width:100%;margin:6px 0}
+button{cursor:pointer;margin:5px}
+button.w{display:block;width:100%;margin:10px 0}
+button.b{background:var(--bl);border-color:var(--bl)}
+.z{display:flex;gap:8px;align-items:center;text-align:left;border-bottom:1px solid var(--li)}
+.z span{flex:1;overflow-wrap:anywhere}
+.wort{background:var(--fl);border-radius:0;padding:28px 12px;font-size:2em;font-weight:700;overflow-wrap:anywhere}
+.bar{height:14px;background:var(--fl);border-radius:0;overflow:hidden}.bar i{display:block;height:100%;background:var(--bl);transition:width .4s}
+.ok{color:#4ade80}.no{color:#f87171}
+</style></head><body><main id="app"></main>
+<script>
+const app=document.getElementById('app'),$=id=>document.getElementById(id);
+let d={v:[],rekord:0},offen,gesamt,serie,leicht,schwer;
+try{d=Object.assign(d,JSON.parse(localStorage.getItem('trainer')))}catch(x){}
+const save=()=>{try{localStorage.setItem('trainer',JSON.stringify(d))}catch(x){}};
+const norm=s=>s.trim().replace(/\s+/g,' ').toLowerCase();
+const esc=s=>s.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function seite(t,h){app.innerHTML=`<h1>${t}</h1>${h}`;window.scrollTo(0,0)}
+function knopf(t,fn,blau){const k=document.createElement('button');k.textContent=t;k.className='w '+(blau?'b':'');k.onclick=fn;app.append(k);return k}
+function menue(){seite('Erdkunde Projekt',`<p>Dein Rekord: ${d.rekord} richtig in Folge</p>`);knopf('Vokabeln lernen',start,true);knopf('Vokabel-Liste',()=>liste())}
+function liste(){
+ seite('Vokabel-Liste',`<form id="f"><input id="a" placeholder="Wort" aria-label="Wort" autocomplete="off" autocapitalize="off"><input id="b" placeholder="Übersetzung" aria-label="Übersetzung" autocomplete="off"><button class="w b">Speichern</button></form><p id="m">Wörter: ${d.v.length}</p>`+d.v.map((v,i)=>`<div class="z"><span>${esc(v[0])}</span><span>${esc(v[1])}</span><button data-i="${i}">Löschen</button></div>`).join(''));
+ knopf('Zurück',menue);
+ $('f').onsubmit=e=>{e.preventDefault();const n=[$('a').value.trim(),$('b').value.trim()];
+  if(!n[0]||!n[1])return $('m').textContent='Fülle beide Felder aus.';
+  if(d.v.some(v=>norm(v[0])===norm(n[0])&&norm(v[1])===norm(n[1])))return $('m').textContent='Dieses Wort hast du schon.';
+  d.v.push(n);save();liste();$('a').focus()};
+ app.querySelectorAll('[data-i]').forEach(k=>k.onclick=()=>{if(k.textContent!=='Sicher?')return k.textContent='Sicher?';d.v.splice(+k.dataset.i,1);save();liste()});
+}
+function start(){
+ if(!d.v.length){liste();$('m').textContent='Trage zuerst Wörter ein.';return}
+ offen=[...d.v];for(let i=offen.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[offen[i],offen[j]]=[offen[j],offen[i]]}
+ gesamt=offen.length;serie=0;leicht=0;schwer=new Set();frage();
+}
+function frage(){
+ if(!offen.length)return ende();
+ const v=offen[0],fertig=gesamt-offen.length;
+ seite('Vokabeln lernen',`<div class="bar"><i style="width:${fertig/gesamt*100}%"></i></div><p>${fertig} von ${gesamt} geschafft. Serie: <span id="s">${serie}</span></p><div class="wort">${esc(v[0])}</div><form id="f"><input id="in" placeholder="Schreibe die Übersetzung" aria-label="Deine Antwort" autocomplete="off" autocorrect="off" spellcheck="false"><button class="w b">Prüfen</button></form><p id="m" aria-live="polite"></p>`);
+ const spaeter=knopf('Später beantworten',()=>{offen.push(offen.shift());frage()});
+ const nicht=knopf('Weiß ich nicht',()=>zeige(false,'Die Lösung ist: '));
+ knopf('Aufhören',menue);$('in').focus();
+ const loes=d.v.filter(x=>norm(x[0])===norm(v[0])).map(x=>x[1]);
+ function zeige(ok,text){
+  offen.shift();
+  if(ok){serie++;if(!schwer.has(v))leicht++;if(serie>d.rekord){d.rekord=serie;save()}}
+  else{serie=0;schwer.add(v);offen.push(v)}
+  $('s').textContent=serie;
+  $('m').className=ok?'ok':'no';$('m').textContent=ok?(serie%5?'Richtig!':'Super! '+serie+' richtig in Folge!'):text+loes.join(' / ')+'. Das Wort kommt später noch einmal.';
+  $('f').hidden=spaeter.hidden=nicht.hidden=true;
+  const w=knopf('Weiter',frage,true);$('m').after(w);w.focus();
+ }
+ $('f').onsubmit=e=>{e.preventDefault();const a=norm($('in').value);
+  if(!a)return $('m').textContent='Schreibe erst eine Antwort.';
+  const ok=loes.some(l=>norm(l)===a);zeige(ok,'Leider falsch. Richtig ist: ')};
+}
+function ende(){const st=leicht===gesamt?3:leicht>=gesamt/2?2:1;
+ seite('Geschafft!',`<div class="wort">${'★'.repeat(st)}${'☆'.repeat(3-st)}</div><p>${leicht} von ${gesamt} Wörtern wusstest du beim ersten Versuch.</p>`);knopf('Noch einmal',start,true);knopf('Zurück',menue)}
+menue();
+</script></body></html>
